@@ -8,6 +8,7 @@ export const EVENT_TYPE_LABEL: Record<string, string> = {
   'room.status': 'Status quarto',
   'shift.open': 'Caixa aberto',
   'shift.close': 'Caixa fechado',
+  'shift.reopen': 'Caixa reaberto',
   'cash.withdrawal': 'Sangria',
   'cash.supply': 'Suprimento',
   'cash.correction': 'Correção',

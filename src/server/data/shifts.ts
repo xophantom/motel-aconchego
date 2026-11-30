@@ -7,6 +7,7 @@ import { logEvent } from '@/server/audit'
 import { verifyPassword } from '@/server/password'
 import type { CashMovementInput, CloseShiftInput } from '@/lib/validation/shift'
 import { getCashPolicy } from '@/server/data/cash-policy'
+import { todayCivil } from '@/lib/time'
 
 async function requireCash() {
   const me = await getCurrentUser()
@@ -94,11 +95,57 @@ export async function addCashMovement(input: CashMovementInput) {
   return mov
 }
 
+// Undo a close made today, to fix it: only the latest closed shift, and only
+// while the shift auto-opened after it is still untouched (no money, no stay).
+// The withdrawals typed at the close are undone (re-typed at the next close)
+// and the empty next shift is dropped, so this one is current again.
+export async function reopenShift(shiftId: bigint, password: string) {
+  const me = await requireCash()
+  const emp = await db.employee.findUniqueOrThrow({ where: { id: me.id } })
+  if (!(await verifyPassword(password, emp.passwordHash))) throw new Error('Senha incorreta')
+  const now = new Date()
+  const removed = await db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${OPEN_SHIFT_LOCK})`
+    const shift = await tx.shift.findUniqueOrThrow({ where: { id: shiftId } })
+    if (!shift.closedAt) throw new Error('Turno não está fechado')
+    const lastClosed = await tx.shift.findFirst({ where: { closedAt: { not: null } }, orderBy: { closedAt: 'desc' } })
+    if (lastClosed?.id !== shift.id) throw new Error('Só o último turno fechado pode ser reaberto')
+    if (todayCivil(shift.closedAt).getTime() !== todayCivil(now).getTime()) throw new Error('Só dá para reabrir turno fechado hoje')
+    const next = await tx.shift.findMany({ where: { closedAt: null, openedAt: { gte: shift.closedAt } }, select: { id: true } })
+    const nextIds = next.map((n) => n.id)
+    const [movs, stays] = await Promise.all([
+      tx.cashMovement.count({ where: { shiftId: { in: nextIds } } }),
+      tx.stay.count({ where: { shiftId: { in: nextIds } } }),
+    ])
+    if (movs > 0 || stays > 0) throw new Error('O turno seguinte já tem movimento')
+    const closing = await tx.cashMovement.findMany({ where: { shiftId, type: 'withdrawal', occurredAt: shift.closedAt, description: 'Retirada no fechamento' } })
+    await tx.cashMovement.deleteMany({ where: { id: { in: closing.map((c) => c.id) } } })
+    await tx.shift.deleteMany({ where: { id: { in: nextIds } } })
+    await tx.shift.update({ where: { id: shiftId }, data: { closedAt: null, closedById: null, closingBalance: null } })
+    return closing
+  })
+  const undone = removed.map((c) => `${c.method === 'card' ? 'cartão' : 'dinheiro'} R$ ${Math.abs(Number(c.amount)).toFixed(2)}`).join(', ')
+  await logEvent({ type: 'shift.reopen', description: `Caixa reaberto${undone ? ` · retiradas do fechamento desfeitas: ${undone}` : ''}`, entity: 'shift', entityId: String(shiftId) })
+}
+
+// The shift that can still be reopened (closed today, latest), for the button.
+export async function reopenableShift() {
+  await requireCash()
+  const last = await db.shift.findFirst({ where: { closedAt: { not: null } }, orderBy: { closedAt: 'desc' } })
+  if (!last?.closedAt || todayCivil(last.closedAt).getTime() !== todayCivil().getTime()) return null
+  return { id: String(last.id), period: last.period, closedAt: last.closedAt }
+}
+
 export type ShiftMetrics = {
   nAptos: number; totalEstadias: number; totalConsumo: number;
   totalSangrias: number; totalSuprimentos: number; totalCorrecoes: number;
   retiradoDinheiro: number; retiradoCartao: number; total: number; openingDifference: number;
   ticketMedio: number; saldo: number;
+  // money from guests that entered this shift's cash (prepaids, checkouts, walk-ins)
+  recebidoNoTurno: number;
+  // of the stays closed here, what was paid earlier (prepaid in another shift):
+  // it counts in the totals but went with that shift's cash
+  pagoTurnoAnterior: number;
 }
 
 type ShiftLike = { id: bigint; openedAt: Date; closedAt: Date | null; openingBalance: unknown; expectedOpeningBalance?: unknown }
@@ -108,10 +155,11 @@ export async function shiftMetrics(shift: ShiftLike): Promise<ShiftMetrics> {
   // checkout), consistent with how cash movements are attributed. This avoids the
   // time-window overlap of unbounded open shifts.
   const stayWhere = { status: 'closed' as const, shiftId: shift.id }
-  const [roomAgg, consumoAgg, movs] = await Promise.all([
+  const [roomAgg, consumoAgg, movs, earlierAgg] = await Promise.all([
     db.stay.aggregate({ where: { ...stayWhere, type: 'room' }, _count: { _all: true }, _sum: { stayAmount: true } }),
     db.stay.aggregate({ where: stayWhere, _sum: { consumptionAmount: true } }),
     db.cashMovement.findMany({ where: { shiftId: shift.id }, select: { type: true, amount: true, method: true } }),
+    db.cashMovement.aggregate({ where: paidElsewhere(shift.id), _sum: { amount: true } }),
   ])
   const nAptos = roomAgg._count._all
   const totalEstadias = Number(roomAgg._sum.stayAmount ?? 0)
@@ -134,6 +182,18 @@ export async function shiftMetrics(shift: ShiftLike): Promise<ShiftMetrics> {
     openingDifference: round2(Number(shift.openingBalance) - expected),
     ticketMedio: nAptos > 0 ? round2(totalEstadias / nAptos) : 0,
     saldo: round2(saldo),
+    recebidoNoTurno: round2(sum('stay') + sum('consumption')),
+    pagoTurnoAnterior: round2(Number(earlierAgg._sum.amount ?? 0)),
+  }
+}
+
+// Stay payments of the stays closed in `shiftId` that entered another shift's cash.
+function paidElsewhere(shiftId: bigint, stayIds?: bigint[]) {
+  return {
+    type: 'stay' as const,
+    stay: { status: 'closed' as const, shiftId },
+    ...(stayIds ? { stayId: { in: stayIds } } : {}),
+    OR: [{ shiftId: { not: shiftId } }, { shiftId: null }],
   }
 }
 
@@ -153,7 +213,7 @@ export async function listClosedShifts(limit = 30) {
   return Promise.all(shifts.map(async (s) => ({ shift: s, metrics: await shiftMetrics(s) })))
 }
 
-export type ShiftReportLine = { room: string; walkin?: boolean; checkIn: Date; checkOut: Date | null; stayAmount: number; consumptionAmount: number }
+export type ShiftReportLine = { room: string; walkin?: boolean; checkIn: Date; checkOut: Date | null; stayAmount: number; consumptionAmount: number; paidEarlier: number }
 export type ShiftReport = {
   shift: { id: string; period: string; businessDate: Date; openedAt: Date; closedAt: Date | null; openingBalance: number }
   metrics: ShiftMetrics; closedByName: string | null; lines: ShiftReportLine[]
@@ -163,9 +223,12 @@ export type ShiftReport = {
 // Stays (and walk-in sales) closed in the shift, in checkout order.
 async function linesOf(shiftId: bigint): Promise<ShiftReportLine[]> {
   const stays = await db.stay.findMany({ where: { status: 'closed', shiftId }, orderBy: { checkOut: 'asc' } })
+  const earlier = await db.cashMovement.groupBy({ by: ['stayId'], where: paidElsewhere(shiftId, stays.map((s) => s.id)), _sum: { amount: true } })
+  const earlierBy = new Map(earlier.map((e) => [String(e.stayId), Number(e._sum.amount ?? 0)]))
   return stays.map((s) => ({
     room: s.roomNumber ?? '—', walkin: s.type === 'walkin', checkIn: s.checkIn, checkOut: s.checkOut,
     stayAmount: Number(s.stayAmount ?? 0), consumptionAmount: Number(s.consumptionAmount),
+    paidEarlier: earlierBy.get(String(s.id)) ?? 0,
   }))
 }
 

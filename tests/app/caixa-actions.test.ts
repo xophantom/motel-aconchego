@@ -2,11 +2,12 @@ import { vi, describe, it, expect, beforeEach } from 'vitest'
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 const addCashMovement = vi.hoisted(() => vi.fn(async () => ({})))
 const closeShift = vi.hoisted(() => vi.fn(async () => ({})))
-vi.mock('@/server/data/shifts', () => ({ addCashMovement, closeShift, openShift: vi.fn() }))
-import { cashMovementAction, closeShiftAction } from '@/app/caixa/actions'
+const reopenShift = vi.hoisted(() => vi.fn(async () => {}))
+vi.mock('@/server/data/shifts', () => ({ addCashMovement, closeShift, reopenShift, openShift: vi.fn() }))
+import { cashMovementAction, closeShiftAction, reopenShiftAction } from '@/app/caixa/actions'
 
 function fd(obj: Record<string, string>) { const f = new FormData(); for (const [k, v] of Object.entries(obj)) f.set(k, v); return f }
-beforeEach(() => { addCashMovement.mockClear(); closeShift.mockClear() })
+beforeEach(() => { addCashMovement.mockClear(); closeShift.mockClear(); reopenShift.mockReset() })
 
 describe('caixa actions', () => {
   it('passes method on withdrawal', async () => {
@@ -31,5 +32,20 @@ describe('caixa actions', () => {
     const out = await closeShiftAction('7', { ok: false }, fd({ finalWithdrawCash: '50' }))
     expect(closeShift).not.toHaveBeenCalled()
     expect(out.ok).toBe(false)
+  })
+  it('reopens with the operator password', async () => {
+    const out = await reopenShiftAction('7', { ok: false }, fd({ password: 'senha1' }))
+    expect(reopenShift).toHaveBeenCalledWith(BigInt(7), 'senha1')
+    expect(out).toEqual({ ok: true })
+  })
+  it('refuses to reopen without a password', async () => {
+    const out = await reopenShiftAction('7', { ok: false }, fd({}))
+    expect(reopenShift).not.toHaveBeenCalled()
+    expect(out.ok).toBe(false)
+  })
+  it('shows why a reopen was refused', async () => {
+    reopenShift.mockRejectedValueOnce(new Error('O turno seguinte já tem movimento'))
+    const out = await reopenShiftAction('7', { ok: false }, fd({ password: 'senha1' }))
+    expect(out).toEqual({ ok: false, error: 'O turno seguinte já tem movimento.' })
   })
 })

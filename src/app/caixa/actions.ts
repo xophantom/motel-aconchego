@@ -16,6 +16,8 @@ function mapErr(e: unknown): string {
     if (/já aberto/i.test(e.message)) return 'Caixa já está aberto.'
     if (/já fechado/i.test(e.message)) return 'Caixa já fechado neste período.'
     if (/senha/i.test(e.message)) return 'Senha incorreta.'
+    // reopen refusals are already written for the operator
+    if (/^(Só |O turno seguinte|Turno não está)/.test(e.message)) return `${e.message}.`
   }
   return 'Erro ao processar.'
 }
@@ -32,7 +34,15 @@ export async function cashMovementAction(_prev: ActionState, fd: FormData): Prom
   const parsed = cashMovementSchema.safeParse({ type: fd.get('type'), amount: fd.get('amount'), method: fd.get('method') ?? undefined, description: fd.get('description') ?? undefined })
   if (!parsed.success) return { ok: false, error: 'Dados inválidos.' }
   try { await shifts.addCashMovement(parsed.data) } catch (e) { return { ok: false, error: mapErr(e) } }
-  revalidatePath('/caixa')
+  revalidatePath('/caixa'); revalidatePath('/quartos')
+  return { ok: true }
+}
+
+export async function reopenShiftAction(shiftId: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
+  const password = String(fd.get('password') ?? '')
+  if (!password) return { ok: false, error: 'Informe a senha para reabrir.' }
+  try { await shifts.reopenShift(BigInt(shiftId), password) } catch (e) { return { ok: false, error: mapErr(e) } }
+  revalidatePath('/caixa'); revalidatePath('/quartos')
   return { ok: true }
 }
 
