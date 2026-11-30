@@ -2,7 +2,7 @@ import { Suspense } from 'react'
 import Link from 'next/link'
 import { connection } from 'next/server'
 import { redirect } from 'next/navigation'
-import { currentShiftSummary, listClosedShifts, shiftLines, shiftReport, type ShiftMetrics, type ShiftReportLine } from '@/server/data/shifts'
+import { currentShiftSummary, listClosedShifts, reopenableShift, shiftLines, shiftReport, type ShiftMetrics, type ShiftReportLine } from '@/server/data/shifts'
 import { getCashPolicy } from '@/server/data/cash-policy'
 import { getCurrentUser } from '@/server/session'
 import { formatDayHm, formatHm } from '@/lib/time'
@@ -10,7 +10,9 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/page-header'
-import { CloseShiftForm, MovementForm } from './caixa-forms'
+import { MovementForm } from './caixa-forms'
+import { ReopenShiftButton } from './reopen-shift'
+import { CloseTurnoButton } from '@/app/quartos/close-turno'
 import { CashPolicyForm } from './policy-form'
 
 const money = (n: number) => `R$ ${n.toFixed(2)}`
@@ -28,8 +30,8 @@ async function Caixa({ searchParams }: { searchParams: Promise<{ turno?: string 
   await connection()
   const me = await getCurrentUser()
   const requested = parseShiftId((await searchParams).turno)
-  let summary, closed, policy
-  try { ;[summary, closed, policy] = await Promise.all([currentShiftSummary(), listClosedShifts(10), getCashPolicy()]) }
+  let summary, closed, policy, reopenable
+  try { ;[summary, closed, policy, reopenable] = await Promise.all([currentShiftSummary(), listClosedShifts(10), getCashPolicy(), reopenableShift()]) }
   catch (e) { if (e instanceof Error && /forbidden/i.test(e.message)) redirect('/'); throw e }
   const isManager = me?.role === 'manager'
   const openShift = summary.shift
@@ -44,6 +46,8 @@ async function Caixa({ searchParams }: { searchParams: Promise<{ turno?: string 
   const isCurrent = selected.id === String(openShift.id)
 
   const m = summary.metrics
+  // reopening drops the current shift, so it's only offered while that one is untouched
+  const reopenTarget = summary.movements.length === 0 && m.nAptos === 0 ? reopenable : null
   return (
     <div className="grid gap-6">
       <Card>
@@ -59,8 +63,13 @@ async function Caixa({ searchParams }: { searchParams: Promise<{ turno?: string 
             <Metric label="Consumo" value={money(m.totalConsumo)} />
             <Metric label="Retirado dinheiro" value={money(m.retiradoDinheiro)} />
             <Metric label="Retirado cartão" value={money(m.retiradoCartao)} />
+            <Metric label="Recebido no turno" value={money(m.recebidoNoTurno)} />
+            {m.pagoTurnoAnterior !== 0 && <Metric label="Pago em turno anterior" value={money(m.pagoTurnoAnterior)} />}
             <Metric label="Saldo" value={money(m.saldo)} />
           </div>
+          {m.pagoTurnoAnterior !== 0 && (
+            <p className="text-sm text-muted-foreground">Parte das estadias deste turno foi paga antecipada em turno anterior ({money(m.pagoTurnoAnterior)}): esse dinheiro saiu no fechamento daquele turno e não entra no saldo deste.</p>
+          )}
           {m.openingDifference !== 0 && (
             <p className="text-sm text-destructive">⚠ Diferença de abertura: {money(m.openingDifference)} (vs. fundo esperado da manhã)</p>
           )}
@@ -69,7 +78,12 @@ async function Caixa({ searchParams }: { searchParams: Promise<{ turno?: string 
             <MovementForm type="supply" label="Suprimento" canUse />
             <MovementForm type="correction" label="Correção" canUse={isManager} />
           </div>
-          <div className="border-t pt-3"><CloseShiftForm shiftId={String(openShift.id)} saldo={m.saldo} /></div>
+          <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+            <CloseTurnoButton shiftId={String(openShift.id)} saldo={m.saldo} retiradoDinheiro={m.retiradoDinheiro} retiradoCartao={m.retiradoCartao} />
+            {reopenTarget && (
+              <ReopenShiftButton shiftId={reopenTarget.id} label={`${periodLabel(reopenTarget.period)} · fechado às ${formatHm(reopenTarget.closedAt)}`} />
+            )}
+          </div>
         </CardContent>
       </Card>
       <ShiftStaysCard shift={selected} isCurrent={isCurrent} />
@@ -138,7 +152,10 @@ function ShiftStaysCard({ shift, isCurrent }: { shift: SelectedShift; isCurrent:
             <TableBody>
               {lines.map((l, i) => (
                 <TableRow key={i}>
-                  <TableCell className="tnum font-medium">{l.walkin ? 'Avulso' : l.room}</TableCell>
+                  <TableCell className="tnum font-medium">
+                    {l.walkin ? 'Avulso' : l.room}
+                    {l.paidEarlier !== 0 && <span className="block text-[11px] font-normal text-muted-foreground">pago antes {money(l.paidEarlier)}</span>}
+                  </TableCell>
                   <TableCell className="tnum text-muted-foreground">{l.walkin ? '—' : formatHm(l.checkIn)}</TableCell>
                   <TableCell className="tnum text-muted-foreground">{formatHm(l.checkOut)}</TableCell>
                   <TableCell className="tnum text-right">{money(l.stayAmount)}</TableCell>
@@ -158,6 +175,8 @@ function ShiftStaysCard({ shift, isCurrent }: { shift: SelectedShift; isCurrent:
           </Table>
         )}
         <div className="mt-4 grid gap-1 border-t pt-3 text-sm">
+          {m.pagoTurnoAnterior !== 0 && <SummaryRow label="Pago antecipado em turno anterior" value={money(m.pagoTurnoAnterior)} />}
+          <SummaryRow label="Recebido neste turno" value={money(m.recebidoNoTurno)} />
           <SummaryRow label="Retirado em dinheiro" value={money(m.retiradoDinheiro)} />
           <SummaryRow label="Retirado em cartão" value={money(m.retiradoCartao)} />
           <SummaryRow label={shift.open ? 'Saldo atual' : 'Saldo no fechamento'} value={money(m.saldo)} strong />

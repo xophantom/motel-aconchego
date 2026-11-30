@@ -26,6 +26,8 @@ export function ShiftReceipt({ data }: { data: ShiftReport }) {
       <div className="t-row"><span>Total em Consumo</span><span className="tnum">{brl(m.totalConsumo)}</span></div>
       <div className="t-row"><span>Nº de Aptos</span><span className="tnum">{m.nAptos}</span></div>
       <div className="t-row t-bold"><span>Total</span><span className="tnum">{brl(m.total)}</span></div>
+      {m.pagoTurnoAnterior !== 0 && <div className="t-row"><span>Pago em turno anterior</span><span className="tnum">{brl(m.pagoTurnoAnterior)}</span></div>}
+      <div className="t-row"><span>Recebido no turno</span><span className="tnum">{brl(m.recebidoNoTurno)}</span></div>
       <div className="t-sep" />
       <div className="t-row"><span>Retirado em Dinheiro</span><span className="tnum">{brl(m.retiradoDinheiro)}</span></div>
       <div className="t-row"><span>Retirado em Cartão</span><span className="tnum">{brl(m.retiradoCartao)}</span></div>

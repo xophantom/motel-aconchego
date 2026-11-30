@@ -14,6 +14,7 @@ import { formatHm, resolveEntryTime } from '@/lib/time'
 import { CodenameInput } from '@/components/codename-input'
 import { MoneyInput } from '@/components/money-input'
 import { CloseTurnoButton } from './close-turno'
+import { RetiradaButton } from './retirada'
 import { checkInAction, checkOutAction, setRoomStatusAction, addConsumptionAction, removeConsumptionAction, walkinSaleAction, applyLoyaltyAction, removeLoyaltyAction, setPlateAction, setCodenameAction, cancelCheckInAction, cancelCheckOutAction, addPrepaidAction, type ActionState } from './actions'
 
 type Product = { code: string; description: string; price: number }
@@ -71,6 +72,7 @@ export function RoomGrid({ rooms, products, canOps, canCancel, suggestedDay, sug
           {canCash && currentShiftId && (
             <>
               <Button asChild variant="outline"><a href={`/caixa/turno/${currentShiftId}`}>Caixa do turno</a></Button>
+              <RetiradaButton saldo={shiftSaldo} />
               <CloseTurnoButton shiftId={currentShiftId} saldo={shiftSaldo} retiradoDinheiro={retiradoDinheiro} retiradoCartao={retiradoCartao} />
             </>
           )}
