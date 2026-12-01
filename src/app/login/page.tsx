@@ -26,7 +26,7 @@ function LoginForm({ error }: { error?: boolean }) {
       <form action={login} className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="username">Usuário</Label>
-          <Input id="username" name="username" placeholder="Usuário" autoComplete="username" required />
+          <Input id="username" name="username" placeholder="Usuário" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required />
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="password">Senha</Label>

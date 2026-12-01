@@ -233,6 +233,7 @@ export async function canCancelNow(): Promise<boolean> {
 
 export type TicketData = {
   id: string
+  walkin: boolean
   roomNumber: string | null
   categoryDescription: string | null
   checkIn: Date
@@ -251,7 +252,7 @@ export async function getStayForTicket(stayId: bigint): Promise<TicketData | nul
   const stay = await db.stay.findUnique({
     where: { id: stayId },
     select: {
-      id: true, roomNumber: true, checkIn: true, checkOut: true,
+      id: true, type: true, roomNumber: true, checkIn: true, checkOut: true,
       stayAmount: true, consumptionAmount: true, prepaidAmount: true, discountPercent: true,
       category: { select: { description: true } },
       entryEmployee: { select: { name: true } },
@@ -262,6 +263,7 @@ export async function getStayForTicket(stayId: bigint): Promise<TicketData | nul
   if (!stay) return null
   return {
     id: String(stay.id),
+    walkin: stay.type === 'walkin',
     roomNumber: stay.roomNumber,
     categoryDescription: stay.category?.description ?? null,
     checkIn: stay.checkIn,

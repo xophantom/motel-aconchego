@@ -4,8 +4,13 @@ import { db } from '@/server/db'
 import { verifyPassword } from '@/server/password'
 import type { EmployeeRole } from '@/generated/prisma/client'
 
+// The username is matched ignoring case and surrounding spaces: the tablet
+// keyboard capitalizes the first letter and leaves a space after a suggestion.
+// An exact match wins if two usernames differ only by case.
 export async function authorizeCredentials(username: string, password: string) {
-  const e = await db.employee.findUnique({ where: { username } })
+  const typed = username.trim()
+  const found = await db.employee.findMany({ where: { username: { equals: typed, mode: 'insensitive' } } })
+  const e = found.find((f) => f.username === typed) ?? (found.length === 1 ? found[0] : null)
   if (!e || !e.active) return null
   if (!(await verifyPassword(password, e.passwordHash))) return null
   return { id: String(e.id), name: e.name, role: e.role as EmployeeRole }

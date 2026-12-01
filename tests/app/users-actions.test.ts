@@ -6,6 +6,7 @@ vi.mock('@/server/session', () => ({ getCurrentUser: async () => session.current
 
 import { db } from '@/server/db'
 import { createUserAction, updateUserAction } from '@/app/(admin)/users/actions'
+import { hashPassword, verifyPassword } from '@/server/password'
 
 beforeEach(async () => {
   await db.employee.deleteMany()
@@ -50,5 +51,30 @@ describe('updateUserAction', () => {
     expect(res.ok).toBe(false)
     expect(res.error).toMatch(/nome/i)
     expect((await db.employee.findUniqueOrThrow({ where: { id: e.id } })).name).toBe('Administrador')
+  })
+})
+
+describe('updateUserAction · nova senha no mesmo Salvar', () => {
+  const pwdOf = async (id: number) => (await db.employee.findUniqueOrThrow({ where: { id } })).passwordHash
+  it('changes the password when filled in', async () => {
+    await db.employee.create({ data: { id: 1, name: 'Boss', username: 'boss', role: 'manager', passwordHash: 'x' } }) // the audit row points at the session
+    const e = await db.employee.create({ data: { name: 'Priscila', username: 'Priscila', role: 'reception', passwordHash: await hashPassword('antiga1') } })
+    const res = await updateUserAction(e.id, { ok: false }, form({ name: 'Priscila', role: 'reception', active: 'on', password: 'nova123' }))
+    expect(res.ok).toBe(true)
+    expect(await verifyPassword('nova123', await pwdOf(e.id))).toBe(true)
+    expect(await db.eventLog.count({ where: { type: 'user.reset', entityId: String(e.id) } })).toBe(1)
+  })
+  it('keeps the current password when left blank', async () => {
+    const e = await db.employee.create({ data: { name: 'Priscila', username: 'Priscila', role: 'reception', passwordHash: await hashPassword('antiga1') } })
+    const res = await updateUserAction(e.id, { ok: false }, form({ name: 'Priscila', role: 'reception', active: 'on', password: '' }))
+    expect(res.ok).toBe(true)
+    expect(await verifyPassword('antiga1', await pwdOf(e.id))).toBe(true)
+  })
+  it('rejects a short password and saves nothing', async () => {
+    const e = await db.employee.create({ data: { name: 'Priscila', username: 'Priscila', role: 'reception', passwordHash: await hashPassword('antiga1') } })
+    const res = await updateUserAction(e.id, { ok: false }, form({ name: 'Outro nome', role: 'reception', active: 'on', password: '123' }))
+    expect(res).toEqual({ ok: false, error: 'Senha precisa de ao menos 6 caracteres.' })
+    expect((await db.employee.findUniqueOrThrow({ where: { id: e.id } })).name).toBe('Priscila')
+    expect(await verifyPassword('antiga1', await pwdOf(e.id))).toBe(true)
   })
 })

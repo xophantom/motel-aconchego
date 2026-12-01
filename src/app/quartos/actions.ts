@@ -139,13 +139,15 @@ export async function removeConsumptionAction(id: string): Promise<ActionState> 
   return { ok: true }
 }
 
-export async function walkinSaleAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+// The sale's id comes back so the dialog prints its receipt.
+export async function walkinSaleAction(_prev: ActionState, fd: FormData): Promise<ActionState & { stayId?: string }> {
   let items: unknown
   try { items = JSON.parse(String(fd.get('items') ?? '[]')) } catch { return { ok: false, error: 'Itens inválidos.' } }
   const itemsSchema = z.array(z.object({ productCode: z.string().min(1), qty: z.number().int().min(1) })).min(1)
   const valid = itemsSchema.safeParse(items)
   if (!valid.success) return { ok: false, error: 'Itens inválidos.' }
-  try { await walkinSale({ items: valid.data }) } catch (e) { return { ok: false, error: mapErr(e) } }
+  let sale
+  try { sale = await walkinSale({ items: valid.data }) } catch (e) { return { ok: false, error: mapErr(e) } }
   revalidatePath('/quartos')
-  return { ok: true }
+  return { ok: true, stayId: String(sale.stay.id) }
 }

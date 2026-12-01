@@ -1,6 +1,6 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest'
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
-const addCashMovement = vi.hoisted(() => vi.fn(async () => ({})))
+const addCashMovement = vi.hoisted(() => vi.fn(async () => ({ id: BigInt(42) })))
 const closeShift = vi.hoisted(() => vi.fn(async () => ({})))
 const reopenShift = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock('@/server/data/shifts', () => ({ addCashMovement, closeShift, reopenShift, openShift: vi.fn() }))
@@ -13,7 +13,11 @@ describe('caixa actions', () => {
   it('passes method on withdrawal', async () => {
     const out = await cashMovementAction({ ok: false }, fd({ type: 'withdrawal', amount: '100', method: 'card' }))
     expect(addCashMovement).toHaveBeenCalledWith(expect.objectContaining({ type: 'withdrawal', amount: 100, method: 'card' }))
-    expect(out).toEqual({ ok: true })
+    // the form prints the slip for this withdrawal
+    expect(out).toEqual({ ok: true, withdrawalId: '42' })
+  })
+  it('only withdrawals return an id to print', async () => {
+    expect(await cashMovementAction({ ok: false }, fd({ type: 'supply', amount: '20' }))).toEqual({ ok: true })
   })
   it('rejects withdrawal without method', async () => {
     const out = await cashMovementAction({ ok: false }, fd({ type: 'withdrawal', amount: '100' }))

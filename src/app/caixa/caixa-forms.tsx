@@ -1,7 +1,8 @@
 'use client'
 import { useActionState } from 'react'
 import { useFormStatus } from 'react-dom'
-import { cashMovementAction, type ActionState } from './actions'
+import { cashMovementAction, type MovementState } from './actions'
+import { printPage } from '@/lib/print-page'
 import { Input } from '@/components/ui/input'
 import { MoneyInput } from '@/components/money-input'
 import { Label } from '@/components/ui/label'
@@ -15,7 +16,12 @@ function Submit({ children }: { children: React.ReactNode }) {
 
 // Retirada com método (dinheiro/cartão); suprimento/correção sem método.
 export function MovementForm({ type, label, canUse }: { type: 'withdrawal' | 'supply' | 'correction'; label: string; canUse: boolean }) {
-  const [state, action] = useActionState<ActionState, FormData>(cashMovementAction, { ok: false })
+  const [state, action] = useActionState<MovementState, FormData>(async (prev, fd) => {
+    const res = await cashMovementAction(prev, fd)
+    // withdrawals print a slip for the envelope
+    if (res.withdrawalId) printPage(`/caixa/retirada/${res.withdrawalId}?auto=1`)
+    return res
+  }, { ok: false })
   if (!canUse) return null
   return (
     <form action={action} className="flex flex-wrap items-end gap-2">

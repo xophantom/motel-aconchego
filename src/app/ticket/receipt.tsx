@@ -11,6 +11,7 @@ function durationLabel(a: Date, b: Date | null) {
 }
 
 export function TicketReceipt({ data }: { data: TicketData }) {
+  if (data.walkin) return <WalkinReceipt data={data} />
   const total = data.stayAmount + data.consumptionAmount - data.prepaidAmount
   return (
     <div id="ticket" className="ticket">
@@ -41,6 +42,26 @@ export function TicketReceipt({ data }: { data: TicketData }) {
       <div className="t-row t-bold t-total"><span>TOTAL</span><span className="tnum">R$ {brl(total)}</span></div>
       <div className="t-sep" />
       <div className="t-row"><span>Operador</span><span>{data.paymentOperator ?? data.entryOperator ?? '—'}</span></div>
+      <div className="t-center t-small">Emitido em {dt(new Date())}</div>
+    </div>
+  )
+}
+
+// Walk-in sale (Pedido Casa): just the items and the total, no room or stay.
+function WalkinReceipt({ data }: { data: TicketData }) {
+  return (
+    <div id="ticket" className="ticket">
+      <div className="t-center t-bold">{MOTEL_NAME}</div>
+      <div className="t-center">Venda avulsa</div>
+      <div className="t-center t-small">{dt(data.checkIn)}</div>
+      <div className="t-sep" />
+      {data.items.map((it, i) => (
+        <div className="t-row" key={i}><span>{it.qty}× {it.description}</span><span className="tnum">{brl(it.unitPrice * it.qty)}</span></div>
+      ))}
+      <div className="t-sep" />
+      <div className="t-row t-bold t-total"><span>TOTAL</span><span className="tnum">R$ {brl(data.consumptionAmount)}</span></div>
+      <div className="t-sep" />
+      <div className="t-row"><span>Operador</span><span>{data.paymentOperator ?? '—'}</span></div>
       <div className="t-center t-small">Emitido em {dt(new Date())}</div>
     </div>
   )
