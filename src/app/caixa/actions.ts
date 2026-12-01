@@ -9,6 +9,8 @@ export type ActionState = { ok: boolean; error?: string }
 // the page, which auto-opens the next shift and swaps the form's `shiftId` prop
 // to it, so redirecting by the prop would print the new (empty, open) shift.
 export type CloseShiftState = ActionState & { closedShiftId?: string }
+// A withdrawal returns its id, so the form prints the slip for the envelope.
+export type MovementState = ActionState & { withdrawalId?: string }
 
 function mapErr(e: unknown): string {
   if (e instanceof Error) {
@@ -30,12 +32,13 @@ export async function closeShiftAction(shiftId: string, _prev: CloseShiftState, 
   return { ok: true, closedShiftId: shiftId }
 }
 
-export async function cashMovementAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+export async function cashMovementAction(_prev: MovementState, fd: FormData): Promise<MovementState> {
   const parsed = cashMovementSchema.safeParse({ type: fd.get('type'), amount: fd.get('amount'), method: fd.get('method') ?? undefined, description: fd.get('description') ?? undefined })
   if (!parsed.success) return { ok: false, error: 'Dados inválidos.' }
-  try { await shifts.addCashMovement(parsed.data) } catch (e) { return { ok: false, error: mapErr(e) } }
+  let mov
+  try { mov = await shifts.addCashMovement(parsed.data) } catch (e) { return { ok: false, error: mapErr(e) } }
   revalidatePath('/caixa'); revalidatePath('/quartos')
-  return { ok: true }
+  return parsed.data.type === 'withdrawal' ? { ok: true, withdrawalId: String(mov.id) } : { ok: true }
 }
 
 export async function reopenShiftAction(shiftId: string, _prev: ActionState, fd: FormData): Promise<ActionState> {

@@ -1,7 +1,7 @@
 'use client'
 import { useActionState, useEffect, useState } from 'react'
 import { useFormStatus } from 'react-dom'
-import { createUserAction, updateUserAction, resetPasswordAction, type ActionState } from './actions'
+import { createUserAction, updateUserAction, type ActionState } from './actions'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
@@ -40,7 +40,7 @@ export function CreateUserForm() {
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="cf-username">Usuário</Label>
-            <Input id="cf-username" name="username" placeholder="Nome de usuário" required />
+            <Input id="cf-username" name="username" placeholder="Nome de usuário" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} required />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="cf-role">Papel</Label>
@@ -52,7 +52,7 @@ export function CreateUserForm() {
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="cf-password">Senha inicial</Label>
-            <Input id="cf-password" name="password" type="password" placeholder="Senha inicial" required />
+            <Input id="cf-password" name="password" type="password" placeholder="Senha inicial" autoComplete="new-password" required />
           </div>
           <SubmitBtn />
           {state.error && (
@@ -78,15 +78,6 @@ function EditSubmitBtn() {
   )
 }
 
-function ResetPasswordSubmitBtn() {
-  const { pending } = useFormStatus()
-  return (
-    <Button type="submit" disabled={pending} className="w-full">
-      {pending ? 'Resetando…' : 'Resetar senha'}
-    </Button>
-  )
-}
-
 type EditableUser = {
   id: number
   name: string
@@ -99,10 +90,6 @@ export function EditUserDialog({ user }: { user: EditableUser }) {
   const [open, setOpen] = useState(false)
   const [updateState, updateFormAction] = useActionState<ActionState, FormData>(
     updateUserAction.bind(null, user.id),
-    { ok: false },
-  )
-  const [resetState, resetFormAction] = useActionState<ActionState, FormData>(
-    resetPasswordAction.bind(null, user.id),
     { ok: false },
   )
 
@@ -122,6 +109,7 @@ export function EditUserDialog({ user }: { user: EditableUser }) {
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Editar {user.name}</DialogTitle>
+          <p className="text-sm text-muted-foreground">Usuário para entrar: <span className="font-medium text-foreground">{user.username}</span></p>
         </DialogHeader>
         <form action={updateFormAction} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
@@ -145,6 +133,17 @@ export function EditUserDialog({ user }: { user: EditableUser }) {
             />
             <Label htmlFor={`ef-active-${user.id}`}>Ativo</Label>
           </div>
+          <div className="flex flex-col gap-1.5 border-t pt-4">
+            <Label htmlFor={`ef-password-${user.id}`}>Nova senha</Label>
+            <Input
+              id={`ef-password-${user.id}`}
+              name="password"
+              type="password"
+              placeholder="Deixe em branco para manter a atual"
+              autoComplete="new-password"
+            />
+            <p className="text-xs text-muted-foreground">Mínimo de 6 caracteres. Vale a partir do próximo login.</p>
+          </div>
           <EditSubmitBtn />
           {updateState.error && (
             <Alert variant="destructive">
@@ -152,29 +151,6 @@ export function EditUserDialog({ user }: { user: EditableUser }) {
             </Alert>
           )}
         </form>
-        <div className="flex flex-col gap-4 border-t pt-4">
-          <form action={resetFormAction} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`rf-password-${user.id}`}>Nova senha</Label>
-              <Input
-                id={`rf-password-${user.id}`}
-                name="password"
-                type="password"
-                placeholder="Nova senha"
-                required
-              />
-            </div>
-            <ResetPasswordSubmitBtn />
-            {resetState.error && (
-              <Alert variant="destructive">
-                <AlertDescription>{resetState.error}</AlertDescription>
-              </Alert>
-            )}
-            {resetState.ok && (
-              <p className="text-sm text-[var(--room-free)]">✓ Senha alterada com sucesso.</p>
-            )}
-          </form>
-        </div>
       </DialogContent>
     </Dialog>
   )

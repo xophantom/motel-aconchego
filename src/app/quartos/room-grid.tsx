@@ -15,6 +15,7 @@ import { CodenameInput } from '@/components/codename-input'
 import { MoneyInput } from '@/components/money-input'
 import { CloseTurnoButton } from './close-turno'
 import { RetiradaButton } from './retirada'
+import { printPage } from '@/lib/print-page'
 import { checkInAction, checkOutAction, setRoomStatusAction, addConsumptionAction, removeConsumptionAction, walkinSaleAction, applyLoyaltyAction, removeLoyaltyAction, setPlateAction, setCodenameAction, cancelCheckInAction, cancelCheckOutAction, addPrepaidAction, type ActionState } from './actions'
 
 type Product = { code: string; description: string; price: number }
@@ -528,8 +529,12 @@ function MaintenanceForm({ number, onDone }: { number: string; onDone: () => voi
 function VendaAvulsa({ products }: { products: Product[] }) {
   const [open, setOpen] = useState(false)
   const [cart, setCart] = useState<{ productCode: string; qty: number }[]>([])
-  const [state, action] = useActionState<ActionState, FormData>(walkinSaleAction, { ok: false })
-  useEffect(() => { if (state.ok) { setCart([]); setOpen(false) } }, [state.ok])
+  const [state, action] = useActionState<ActionState, FormData>(async (prev, fd) => {
+    const res = await walkinSaleAction(prev, fd)
+    if (res.stayId) printPage(`/ticket/${res.stayId}?auto=1`)
+    if (res.ok) { setCart([]); setOpen(false) }
+    return res
+  }, { ok: false })
   const total = cart.reduce((a, i) => a + (products.find((p) => p.code === i.productCode)?.price ?? 0) * i.qty, 0)
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -562,7 +567,7 @@ function VendaAvulsa({ products }: { products: Product[] }) {
           </div>
           <form action={action}>
             <input type="hidden" name="items" value={JSON.stringify(cart)} />
-            <Submit className="w-full">Registrar venda</Submit>
+            <Submit className="w-full">Registrar e imprimir</Submit>
             {state.error && <p className="mt-1 text-destructive text-sm">{state.error}</p>}
           </form>
         </div>

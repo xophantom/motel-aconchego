@@ -4,7 +4,7 @@ import { TicketReceipt } from '@/app/ticket/receipt'
 import type { TicketData } from '@/server/data/stays'
 
 const base: TicketData = {
-  id: '1', roomNumber: '07', categoryDescription: 'Rústico',
+  id: '1', walkin: false, roomNumber: '07', categoryDescription: 'Rústico',
   checkIn: new Date(2026, 6, 4, 20), checkOut: new Date(2026, 6, 4, 23),
   stayAmount: 90, consumptionAmount: 20, prepaidAmount: 30, discountPercent: 0,
   items: [{ description: 'Cerveja', qty: 2, unitPrice: 10 }],
@@ -29,5 +29,16 @@ describe('TicketReceipt', () => {
     const html = renderToStaticMarkup(<TicketReceipt data={{ ...base, discountPercent: 10 }} />)
     expect(html).toMatch(/Desconto/i)
     expect(html).toContain('10%')
+  })
+})
+
+describe('TicketReceipt · venda avulsa', () => {
+  it('prints the items and their total, without room or stay', () => {
+    const html = renderToStaticMarkup(<TicketReceipt data={{ ...base, walkin: true, roomNumber: '99', stayAmount: 0, prepaidAmount: 0, consumptionAmount: 20 }} />)
+    expect(html).toContain('Venda avulsa')
+    expect(html).toContain('2× Cerveja')
+    expect(html).toContain('R$ 20,00')
+    expect(html).not.toContain('Comprovante de saída')
+    expect(html).not.toContain('Estadia')
   })
 })

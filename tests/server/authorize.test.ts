@@ -21,3 +21,18 @@ describe('authorizeCredentials', () => {
     expect(await authorizeCredentials('gone', 'abcdef')).toBeNull()
   })
 })
+
+describe('authorizeCredentials · username as typed on the tablet', () => {
+  it('ignores case and surrounding spaces', async () => {
+    await db.employee.create({ data: { name: 'Vanessa', username: 'Vanessa França', role: 'reception', passwordHash: await hashPassword('abcdef') } })
+    expect(await authorizeCredentials('vanessa frança ', 'abcdef')).toMatchObject({ name: 'Vanessa' })
+    expect(await authorizeCredentials('  VANESSA FRANÇA', 'abcdef')).toMatchObject({ name: 'Vanessa' })
+  })
+  it('an exact match wins when two usernames differ only by case', async () => {
+    await db.employee.create({ data: { name: 'Upper', username: 'Ana', role: 'reception', passwordHash: await hashPassword('upper1') } })
+    await db.employee.create({ data: { name: 'Lower', username: 'ana', role: 'reception', passwordHash: await hashPassword('lower1') } })
+    expect(await authorizeCredentials('ana', 'lower1')).toMatchObject({ name: 'Lower' })
+    expect(await authorizeCredentials('Ana', 'upper1')).toMatchObject({ name: 'Upper' })
+    expect(await authorizeCredentials('ANA', 'lower1')).toBeNull() // ambiguous
+  })
+})

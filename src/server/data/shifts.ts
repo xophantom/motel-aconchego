@@ -136,6 +136,22 @@ export async function reopenableShift() {
   return { id: String(last.id), period: last.period, closedAt: last.closedAt }
 }
 
+export type WithdrawalReceipt = {
+  id: string; occurredAt: Date; method: 'cash' | 'card' | null; amount: number; description: string | null
+  employeeName: string | null; shift: { period: string; businessDate: Date } | null
+}
+
+// One withdrawal, for the slip that goes in the envelope with the money.
+export async function withdrawalReceipt(id: bigint): Promise<WithdrawalReceipt | null> {
+  await requireCash()
+  const m = await db.cashMovement.findUnique({ where: { id }, include: { employee: { select: { name: true } }, shift: { select: { period: true, businessDate: true } } } })
+  if (!m || m.type !== 'withdrawal') return null
+  return {
+    id: String(m.id), occurredAt: m.occurredAt, method: m.method, amount: Math.abs(Number(m.amount)), description: m.description,
+    employeeName: m.employee?.name ?? null, shift: m.shift,
+  }
+}
+
 export type ShiftMetrics = {
   nAptos: number; totalEstadias: number; totalConsumo: number;
   totalSangrias: number; totalSuprimentos: number; totalCorrecoes: number;

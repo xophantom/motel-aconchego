@@ -5,7 +5,7 @@ const session = vi.hoisted(() => ({ current: null as null | { id: number; name: 
 vi.mock('@/server/session', () => ({ getCurrentUser: async () => session.current }))
 
 import { db } from '@/server/db'
-import { checkInAction, setRoomStatusAction, addPrepaidAction, editCheckInAction } from '@/app/quartos/actions'
+import { checkInAction, setRoomStatusAction, addPrepaidAction, editCheckInAction, walkinSaleAction } from '@/app/quartos/actions'
 
 beforeEach(async () => {
   await db.loyaltyRedemption.deleteMany()
@@ -43,5 +43,18 @@ describe('quartos actions', () => {
     await checkInAction({ ok: false }, form({ roomNumber: '01', day: 'normal', guests: '2', prepaidAmount: '0' }))
     const res = await editCheckInAction('01', { ok: false }, form({ checkInTime: '99:99' }))
     expect(res).toEqual({ ok: false, error: 'Informe o horário (HH:MM).' })
+  })
+})
+
+describe('walkinSaleAction', () => {
+  it('returns the sale id, so the dialog prints its receipt', async () => {
+    await db.product.upsert({ where: { code: 'CLA' }, update: {}, create: { code: 'CLA', description: 'Cerveja', price: 10 } })
+    await db.room.create({ data: { number: '99', status: 'free' } }) // walk-ins hang on room 99
+    const f = new FormData(); f.set('items', JSON.stringify([{ productCode: 'CLA', qty: 2 }]))
+    const res = await walkinSaleAction({ ok: false }, f)
+    expect(res.ok).toBe(true)
+    const sale = await db.stay.findUniqueOrThrow({ where: { id: BigInt(res.stayId!) } })
+    expect(sale.type).toBe('walkin')
+    expect(Number(sale.consumptionAmount)).toBe(20)
   })
 })

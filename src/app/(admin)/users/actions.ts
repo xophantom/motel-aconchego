@@ -30,23 +30,19 @@ export async function updateUserAction(id: number, _prev: ActionState, formData:
     active: formData.get('active') === 'on' || formData.get('active') === 'true',
   })
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) }
+  // The new password lives in the same form and is saved by the same "Salvar":
+  // with a separate reset button, people typed it and clicked "Salvar", and the
+  // password silently stayed the old one. Blank keeps the current password.
+  const rawPassword = String(formData.get('password') ?? '')
+  const password = rawPassword ? resetPasswordSchema.safeParse({ password: rawPassword }) : null
+  if (password && !password.success) return { ok: false, error: firstError(password.error) }
   try {
     await employees.updateEmployee(id, parsed.data)
+    if (password?.success) await employees.resetPassword(id, password.data.password)
   } catch (e) {
     return { ok: false, error: mapError(e) }
   }
   revalidatePath('/users')
-  return { ok: true }
-}
-
-export async function resetPasswordAction(id: number, _prev: ActionState, formData: FormData): Promise<ActionState> {
-  const parsed = resetPasswordSchema.safeParse({ password: formData.get('password') })
-  if (!parsed.success) return { ok: false, error: firstError(parsed.error) }
-  try {
-    await employees.resetPassword(id, parsed.data.password)
-  } catch (e) {
-    return { ok: false, error: mapError(e) }
-  }
   return { ok: true }
 }
 

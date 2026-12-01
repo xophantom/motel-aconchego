@@ -7,20 +7,23 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { MoneyInput } from '@/components/money-input'
-import { cashMovementAction, type ActionState } from '@/app/caixa/actions'
+import { cashMovementAction, type MovementState } from '@/app/caixa/actions'
+import { printPage } from '@/lib/print-page'
 
 const money = (n: number) => `R$ ${n.toFixed(2)}`
 
 function Submit() {
   const { pending } = useFormStatus()
-  return <Button className="w-full" disabled={pending}>{pending ? '…' : 'Registrar retirada'}</Button>
+  return <Button className="w-full" disabled={pending}>{pending ? '…' : 'Registrar e imprimir'}</Button>
 }
 
-// Withdrawal during the shift, without closing it (the close keeps its own final withdrawals).
+// Withdrawal during the shift, without closing it (the close keeps its own final
+// withdrawals). Prints a slip for the envelope.
 export function RetiradaButton({ saldo }: { saldo: number }) {
   const [open, setOpen] = useState(false)
-  const [state, action] = useActionState<ActionState, FormData>(async (prev, fd) => {
+  const [state, action] = useActionState<MovementState, FormData>(async (prev, fd) => {
     const res = await cashMovementAction(prev, fd)
+    if (res.withdrawalId) printPage(`/caixa/retirada/${res.withdrawalId}?auto=1`)
     if (res.ok) setOpen(false)
     return res
   }, { ok: false })

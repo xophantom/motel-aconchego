@@ -4,7 +4,7 @@ const session = vi.hoisted(() => ({ current: null as null | { id: number; name: 
 vi.mock('@/server/session', () => ({ getCurrentUser: async () => session.current }))
 
 import { db } from '@/server/db'
-import { getOrOpenCurrentShift, closeShift, addCashMovement, currentShiftSummary, getCurrentOpenShift, shiftReport, reopenShift, reopenableShift } from '@/server/data/shifts'
+import { getOrOpenCurrentShift, closeShift, addCashMovement, currentShiftSummary, getCurrentOpenShift, shiftReport, reopenShift, reopenableShift, withdrawalReceipt } from '@/server/data/shifts'
 import { hashPassword } from '@/server/password'
 
 beforeEach(async () => {
@@ -180,5 +180,18 @@ describe('reopenShift', () => {
     const s = await getOrOpenCurrentShift()
     await closeShift(s.id, { finalWithdrawCash: 0, cardSlips: [], password: 'boss123' })
     await expect(reopenShift(s.id, 'wrong')).rejects.toThrow(/senha/i)
+  })
+})
+
+describe('withdrawalReceipt', () => {
+  it('reads a withdrawal for the envelope slip', async () => {
+    const s = await getOrOpenCurrentShift()
+    const w = await addCashMovement({ type: 'withdrawal', amount: 60, method: 'cash', description: 'Envelope' })
+    expect(await withdrawalReceipt(w.id)).toMatchObject({ amount: 60, method: 'cash', description: 'Envelope', employeeName: 'Boss', shift: { period: s.period } })
+  })
+  it('is null for anything but a withdrawal', async () => {
+    await getOrOpenCurrentShift()
+    const sup = await addCashMovement({ type: 'supply', amount: 10 })
+    expect(await withdrawalReceipt(sup.id)).toBeNull()
   })
 })
