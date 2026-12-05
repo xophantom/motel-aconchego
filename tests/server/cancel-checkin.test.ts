@@ -12,8 +12,8 @@ beforeEach(async () => {
   await db.cashMovement.deleteMany(); await db.stay.deleteMany(); await db.room.deleteMany()
   await db.rate.deleteMany(); await db.roomCategory.deleteMany(); await db.shift.deleteMany(); await db.employee.deleteMany()
   await db.employee.create({ data: { id: 1, name: 'Boss', username: 'boss', role: 'reception', passwordHash: 'x' } })
-  const cat = await db.roomCategory.create({ data: { code: 'C', description: 'Rust', billing: 'motel', minPeriodMin: 180, maxPeriodMin: 720, includedGuests: 2 } })
-  await db.rate.create({ data: { categoryId: cat.id, day: 'normal', basePrice: 75, excessPrice30m: 15, overnightPrice: 160, extraGuestPrice: 25 } })
+  const cat = await db.roomCategory.create({ data: { code: 'C', description: 'Rust', billing: 'motel', maxPeriodMin: 720, includedGuests: 2 } })
+  await db.rate.create({ data: { categoryId: cat.id, day: 'normal', minPeriodMin: 180, basePrice: 75, excessPrice30m: 15, overnightPrice: 160, extraGuestPrice: 25 } })
   await db.room.create({ data: { number: '01', status: 'free', categoryId: cat.id } })
   session.current = { id: 1, name: 'Boss', role: 'reception' }
   await getOrOpenCurrentShift() // shift open so reception passes the window

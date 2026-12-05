@@ -6,7 +6,7 @@ import { shiftReport } from '@/server/data/shifts'
 
 beforeEach(async () => {
   await db.employee.create({ data: { id: 1, name: 'Rec', username: 'rec', role: 'reception', passwordHash: 'x' } })
-  const cat = await db.roomCategory.create({ data: { code: 'C', description: 'R', billing: 'motel', minPeriodMin: 180, maxPeriodMin: 720, includedGuests: 2 } })
+  const cat = await db.roomCategory.create({ data: { code: 'C', description: 'R', billing: 'motel', maxPeriodMin: 720, includedGuests: 2 } })
   await db.room.create({ data: { number: '01', status: 'free', categoryId: cat.id } })
 })
 

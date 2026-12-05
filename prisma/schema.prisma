@@ -98,7 +98,6 @@ model RoomCategory {
   code           String      @unique @db.Char(1)
   description    String
   billing        BillingType @default(motel)
-  minPeriodMin   Int         @map("min_period_min")
   maxPeriodMin   Int         @map("max_period_min")
   includedGuests Int         @default(2) @map("included_guests") @db.SmallInt
   rooms          Room[]
@@ -111,6 +110,8 @@ model RoomCategory {
 model Rate {
   categoryId      Int          @map("category_id") @db.SmallInt
   day             DayType
+  // How long the base price covers; each day table has its own.
+  minPeriodMin    Int          @map("min_period_min")
   basePrice       Decimal      @map("base_price") @db.Decimal(10, 2)
   excessPrice30m  Decimal      @map("excess_price_30m") @db.Decimal(10, 2)
   overnightPrice  Decimal      @map("overnight_price") @db.Decimal(10, 2)

@@ -45,8 +45,8 @@ describe('config audit trail', () => {
   })
 
   it('updateCategory writes tariff.update', async () => {
-    const cat = await db.roomCategory.create({ data: { code: 'C', description: 'Rust', billing: 'motel', minPeriodMin: 180, maxPeriodMin: 720, includedGuests: 2 } })
-    await updateCategory(cat.id, { billing: 'hotel', minPeriodMin: 180, maxPeriodMin: 720, includedGuests: 2 })
+    const cat = await db.roomCategory.create({ data: { code: 'C', description: 'Rust', billing: 'motel', maxPeriodMin: 720, includedGuests: 2 } })
+    await updateCategory(cat.id, { billing: 'hotel', maxPeriodMin: 720, includedGuests: 2 })
     const ev = await db.eventLog.findMany({ where: { type: 'tariff.update' } })
     expect(ev).toHaveLength(1)
     expect(ev[0].entityId).toBe(String(cat.id))

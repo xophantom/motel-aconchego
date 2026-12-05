@@ -13,7 +13,7 @@ beforeEach(async () => {
   await db.stockMovement.deleteMany(); await db.product.deleteMany(); await db.room.deleteMany(); await db.rate.deleteMany()
   await db.roomCategory.deleteMany(); await db.employee.deleteMany()
   await db.employee.create({ data: { id: 1, name: 'Boss', username: 'boss', role: 'reception', passwordHash: 'x' } })
-  const cat = await db.roomCategory.create({ data: { code: 'C', description: 'Rústico', billing: 'motel', minPeriodMin: 180, maxPeriodMin: 720, includedGuests: 2 } })
+  const cat = await db.roomCategory.create({ data: { code: 'C', description: 'Rústico', billing: 'motel', maxPeriodMin: 720, includedGuests: 2 } })
   await db.room.create({ data: { number: '07', status: 'cleaning', categoryId: cat.id } })
   await db.product.create({ data: { code: 'CLA', description: 'Cerveja', category: 'minibar', price: 10, cost: 4, stockQty: 50, minStock: 6, trackStock: true } })
   const stay = await db.stay.create({ data: { type: 'room', roomNumber: '07', categoryId: cat.id, checkIn: new Date(2026, 6, 4, 20), checkOut: new Date(2026, 6, 4, 23), status: 'closed', day: 'normal', guests: 2, stayAmount: 90, consumptionAmount: 20, prepaidAmount: 30, discountPercent: 10, entryEmployeeId: 1, paymentEmployeeId: 1 } })

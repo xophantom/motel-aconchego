@@ -12,7 +12,7 @@ beforeEach(async () => {
   await db.employee.create({ data: { id: 1, name: 'Ana', username: 'ana', role: 'reception', passwordHash: 'x' } })
   await db.employee.create({ data: { id: 2, name: 'Bia', username: 'bia', role: 'reception', passwordHash: 'x' } })
   await db.employee.create({ data: { id: 9, name: 'Boss', username: 'boss', role: 'manager', passwordHash: 'x' } })
-  const cat = await db.roomCategory.create({ data: { code: 'C', description: 'R', billing: 'motel', minPeriodMin: 180, maxPeriodMin: 720, includedGuests: 2 } })
+  const cat = await db.roomCategory.create({ data: { code: 'C', description: 'R', billing: 'motel', maxPeriodMin: 720, includedGuests: 2 } })
   await db.room.create({ data: { number: '01', status: 'free', categoryId: cat.id } })
   session.current = { id: 9, name: 'Boss', role: 'manager' }
 })

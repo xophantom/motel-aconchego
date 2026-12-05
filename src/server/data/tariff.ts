@@ -37,9 +37,9 @@ export async function listCategoriesForBoard() {
   const cats = await db.roomCategory.findMany({ orderBy: { code: 'asc' }, include: { rates: true } })
   return cats.map((c) => ({
     id: c.id, code: c.code, description: c.description, billing: c.billing,
-    minPeriodMin: c.minPeriodMin, maxPeriodMin: c.maxPeriodMin, includedGuests: c.includedGuests,
+    maxPeriodMin: c.maxPeriodMin, includedGuests: c.includedGuests,
     rates: c.rates.map((r) => ({
-      day: r.day,
+      day: r.day, minPeriodMin: r.minPeriodMin,
       basePrice: Number(r.basePrice), excessPrice30m: Number(r.excessPrice30m),
       overnightPrice: Number(r.overnightPrice), extraGuestPrice: Number(r.extraGuestPrice),
     })),

@@ -8,10 +8,10 @@ import { listCategoriesWithRates, updateCategory, updateRate } from '@/server/da
 
 async function fixture() {
   const cat = await db.roomCategory.create({
-    data: { code: 'A', description: 'Suíte', billing: 'motel', minPeriodMin: 180, maxPeriodMin: 720, includedGuests: 2 },
+    data: { code: 'A', description: 'Suíte', billing: 'motel', maxPeriodMin: 720, includedGuests: 2 },
   })
-  await db.rate.create({ data: { categoryId: cat.id, day: 'normal', basePrice: 75, excessPrice30m: 15, overnightPrice: 160, extraGuestPrice: 25 } })
-  await db.rate.create({ data: { categoryId: cat.id, day: 'special', basePrice: 85, excessPrice30m: 15, overnightPrice: 180, extraGuestPrice: 25 } })
+  await db.rate.create({ data: { categoryId: cat.id, day: 'normal', minPeriodMin: 180, basePrice: 75, excessPrice30m: 15, overnightPrice: 160, extraGuestPrice: 25 } })
+  await db.rate.create({ data: { categoryId: cat.id, day: 'special', minPeriodMin: 180, basePrice: 85, excessPrice30m: 15, overnightPrice: 180, extraGuestPrice: 25 } })
   return cat
 }
 
@@ -34,11 +34,17 @@ describe('tariff DAL', () => {
   })
   it('updates a category and a rate', async () => {
     const cat = await fixture()
-    await updateCategory(cat.id, { billing: 'hotel', minPeriodMin: 0, maxPeriodMin: 1440, includedGuests: 2 })
-    await updateRate(cat.id, { day: 'normal', basePrice: 80, excessPrice30m: 20, overnightPrice: 200, extraGuestPrice: 30 })
+    await updateCategory(cat.id, { billing: 'hotel', maxPeriodMin: 1440, includedGuests: 2 })
+    await updateRate(cat.id, { day: 'normal', minPeriodMin: 180, basePrice: 80, excessPrice30m: 20, overnightPrice: 200, extraGuestPrice: 30 })
     const fresh = await db.roomCategory.findUniqueOrThrow({ where: { id: cat.id }, include: { rates: true } })
     expect(fresh.billing).toBe('hotel')
     const normal = fresh.rates.find((r) => r.day === 'normal')!
     expect(Number(normal.basePrice)).toBe(80)
+  })
+  it('each day table keeps its own minimum period', async () => {
+    const cat = await fixture()
+    await updateRate(cat.id, { day: 'special', minPeriodMin: 120, basePrice: 85, excessPrice30m: 15, overnightPrice: 180, extraGuestPrice: 25 })
+    const rates = await db.rate.findMany({ where: { categoryId: cat.id }, orderBy: { day: 'asc' } })
+    expect(rates.map((r) => [r.day, r.minPeriodMin])).toEqual([['normal', 180], ['special', 120]])
   })
 })
