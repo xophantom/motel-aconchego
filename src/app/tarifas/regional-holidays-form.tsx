@@ -32,7 +32,7 @@ export function RegionalHolidaysForm({ holidays }: { holidays: { id: number; mon
         <AddBtn />
         {state.error && <span className="text-destructive text-xs">{state.error}</span>}
       </form>
-      <p className="text-[11px] text-muted-foreground">Recorrem todo ano (dia/mês) e valem como feriado — inclusive na véspera. O ano escolhido é ignorado.</p>
+      <p className="text-[11px] text-muted-foreground">Recorrem todo ano (dia/mês) e valem como feriado: a véspera usa a tabela de fim de semana. O ano escolhido é ignorado.</p>
     </div>
   )
 }

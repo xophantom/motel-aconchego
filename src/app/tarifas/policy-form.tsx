@@ -32,6 +32,10 @@ export function TariffPolicyForm({ specialWeekdays, year, holidays }: { specialW
         </div>
       </form>
       <p className="text-xs text-muted-foreground">
+        Os dias marcados e a véspera de feriado usam a tabela de fim de semana; o dia do feriado usa a de semana.
+        O dia começa às 7h: quem entra de madrugada ainda conta no dia anterior.
+      </p>
+      <p className="text-xs text-muted-foreground">
         <span className="font-medium">Feriados nacionais {year}:</span>{' '}
         {holidays.map((h) => `${h.date.split('-').reverse().join('/')} ${h.name}`).join(' · ')}
       </p>

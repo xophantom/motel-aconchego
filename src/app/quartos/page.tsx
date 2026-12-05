@@ -6,7 +6,7 @@ import { canCancelNow } from '@/server/data/stays'
 import { listProducts } from '@/server/data/products'
 import { listConsumptionForStays } from '@/server/data/consumption'
 import { listCategoriesForBoard, getTariffPolicy, listRegionalHolidays } from '@/server/data/tariff'
-import { resolveDay, civilDateInSaoPaulo } from '@/lib/tariff-day'
+import { resolveDay, tariffDate } from '@/lib/tariff-day'
 import { getLoyaltyPolicy, loyaltyStatus } from '@/server/data/loyalty'
 import { getCurrentUser } from '@/server/session'
 import { can } from '@/lib/rbac'
@@ -43,7 +43,7 @@ export async function Board() {
     currentShiftId = String(sum.shift.id)
     shiftSaldo = sum.metrics.saldo; retiradoDinheiro = sum.metrics.retiradoDinheiro; retiradoCartao = sum.metrics.retiradoCartao
   }
-  const suggested = resolveDay(civilDateInSaoPaulo(new Date()), policy.specialWeekdays, regional.map((h) => h.monthDay))
+  const suggested = resolveDay(tariffDate(new Date()), policy.specialWeekdays, regional.map((h) => h.monthDay))
   const byStay = new Map<string, { id: string; description: string; qty: number; unitPrice: number }[]>()
   for (const c of allCons) {
     const key = String(c.stayId)
