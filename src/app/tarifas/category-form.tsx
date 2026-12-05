@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 
-type Cat = { billing: 'motel' | 'hotel'; minPeriodMin: number; maxPeriodMin: number; includedGuests: number }
+type Cat = { billing: 'motel' | 'hotel'; maxPeriodMin: number; includedGuests: number }
 
 function Save() {
   const { pending } = useFormStatus()
@@ -26,7 +26,6 @@ export function CategoryForm({ categoryId, category }: { categoryId: number; cat
           <NativeSelectOption value="hotel">Hotel (diária)</NativeSelectOption>
         </NativeSelect>
       </div>
-      <Num name="minPeriodMin" label="Mín (min)" defaultValue={category.minPeriodMin} />
       <Num name="maxPeriodMin" label="Máx (min)" defaultValue={category.maxPeriodMin} />
       <Num name="includedGuests" label="Pessoas inc." defaultValue={category.includedGuests} />
       <Save />

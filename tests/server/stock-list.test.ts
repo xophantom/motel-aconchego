@@ -39,7 +39,7 @@ describe('listStockMovements', () => {
 
 describe('consumption does not create a StockMovement (no double counting)', () => {
   it('addConsumption decrements stock via consumption only', async () => {
-    const cat = await db.roomCategory.create({ data: { code: 'C', description: 'R', billing: 'motel', minPeriodMin: 180, maxPeriodMin: 720, includedGuests: 2 } })
+    const cat = await db.roomCategory.create({ data: { code: 'C', description: 'R', billing: 'motel', maxPeriodMin: 720, includedGuests: 2 } })
     await db.room.create({ data: { number: '01', status: 'occupied', categoryId: cat.id } })
     const stay = await db.stay.create({ data: { type: 'room', roomNumber: '01', categoryId: cat.id, checkIn: new Date(), status: 'open', day: 'normal', guests: 2 } })
     await addConsumption({ stayId: stay.id, productCode: 'CLA', qty: 2 })

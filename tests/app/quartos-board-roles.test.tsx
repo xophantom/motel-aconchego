@@ -21,8 +21,8 @@ beforeEach(async () => {
     { id: 1, name: 'Rita', username: 'rita', role: 'reception', passwordHash: 'x' },
     { id: 2, name: 'Cami', username: 'cami', role: 'housekeeper', passwordHash: 'x' },
   ] })
-  const cat = await db.roomCategory.create({ data: { code: 'C', description: 'Rust', billing: 'motel', minPeriodMin: 180, maxPeriodMin: 720, includedGuests: 2 } })
-  await db.rate.create({ data: { categoryId: cat.id, day: 'normal', basePrice: 75, excessPrice30m: 15, overnightPrice: 160, extraGuestPrice: 25 } })
+  const cat = await db.roomCategory.create({ data: { code: 'C', description: 'Rust', billing: 'motel', maxPeriodMin: 720, includedGuests: 2 } })
+  await db.rate.create({ data: { categoryId: cat.id, day: 'normal', minPeriodMin: 180, basePrice: 75, excessPrice30m: 15, overnightPrice: 160, extraGuestPrice: 25 } })
   await db.room.createMany({ data: [{ number: '01', status: 'free', categoryId: cat.id }, { number: '02', status: 'free', categoryId: cat.id }] })
   const stay = await db.stay.create({ data: { type: 'room', roomNumber: '01', categoryId: cat.id, checkIn: new Date(), status: 'open', day: 'normal', guests: 2 } })
   await db.room.update({ where: { number: '01' }, data: { status: 'occupied', currentStayId: stay.id } })

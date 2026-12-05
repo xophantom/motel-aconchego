@@ -10,7 +10,7 @@ beforeEach(async () => {
   await db.loyaltyRedemption.deleteMany()
   await db.consumption.deleteMany(); await db.stay.deleteMany(); await db.room.deleteMany()
   await db.rate.deleteMany(); await db.roomCategory.deleteMany()
-  const cat = await db.roomCategory.create({ data: { code: 'C', description: 'Rust', billing: 'motel', minPeriodMin: 180, maxPeriodMin: 720, includedGuests: 2 } })
+  const cat = await db.roomCategory.create({ data: { code: 'C', description: 'Rust', billing: 'motel', maxPeriodMin: 720, includedGuests: 2 } })
   await db.room.create({ data: { number: '01', status: 'free', categoryId: cat.id } })
   await db.room.create({ data: { number: '99', status: 'free' } })
   const inJune = (d: number) => new Date(2026, 5, d, 12) // month index 5 = June

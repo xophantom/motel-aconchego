@@ -160,7 +160,7 @@ export async function checkOut(roomNumber: string, checkOutTime?: string) {
   const rawStayAmount = computeStayAmount({
     billing: cat.billing,
     chargeMode: stay.chargeMode,
-    minPeriodMin: cat.minPeriodMin,
+    minPeriodMin: rate.minPeriodMin,
     maxPeriodMin: cat.maxPeriodMin,
     includedGuests: cat.includedGuests,
     rate: {

@@ -14,9 +14,9 @@ beforeEach(async () => {
   await db.cashMovement.deleteMany(); await db.stay.deleteMany(); await db.room.deleteMany()
   await db.rate.deleteMany(); await db.roomCategory.deleteMany(); await db.employee.deleteMany()
   await db.employee.create({ data: { id: 1, name: 'Boss', username: 'boss', role: 'reception', passwordHash: 'x' } })
-  const cat = await db.roomCategory.create({ data: { code: 'C', description: 'Rust', billing: 'motel', minPeriodMin: 180, maxPeriodMin: 720, includedGuests: 2 } })
+  const cat = await db.roomCategory.create({ data: { code: 'C', description: 'Rust', billing: 'motel', maxPeriodMin: 720, includedGuests: 2 } })
   categoryId = cat.id
-  await db.rate.create({ data: { categoryId: cat.id, day: 'normal', basePrice: 75, excessPrice30m: 15, overnightPrice: 160, extraGuestPrice: 25 } })
+  await db.rate.create({ data: { categoryId: cat.id, day: 'normal', minPeriodMin: 180, basePrice: 75, excessPrice30m: 15, overnightPrice: 160, extraGuestPrice: 25 } })
   await db.room.create({ data: { number: '01', status: 'free', categoryId: cat.id } })
   session.current = { id: 1, name: 'Boss', role: 'reception' }
 })
@@ -58,6 +58,18 @@ describe('check-in', () => {
 })
 
 describe('check-out', () => {
+  it('charges by the minimum period of the day table the stay entered on', async () => {
+    await db.rate.create({ data: { categoryId, day: 'special', minPeriodMin: 120, basePrice: 75, excessPrice30m: 15, overnightPrice: 160, extraGuestPrice: 25 } })
+    await db.room.create({ data: { number: '02', status: 'free', categoryId } })
+    // 2h20 in both rooms: inside the 3h weekday minimum, one half hour over the 2h weekend one
+    const checkInAt = new Date(Date.now() - 140 * 60000)
+    for (const [roomNumber, day] of [['01', 'normal'], ['02', 'special']] as const) {
+      const stay = await checkIn({ roomNumber, day, guests: 2, prepaidAmount: 0 })
+      await db.stay.update({ where: { id: stay.id }, data: { checkIn: checkInAt } })
+    }
+    expect((await checkOut('01')).stayAmount).toBe(75)
+    expect((await checkOut('02')).stayAmount).toBe(90)
+  })
   it('closes the stay, computes amount, frees the room to cleaning, records balance', async () => {
     const stay = await checkIn({ roomNumber: '01', day: 'normal', guests: 2, prepaidAmount: 30 })
     // backdate check-in by 30 min so duration <= minPeriod -> base 75

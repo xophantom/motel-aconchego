@@ -69,7 +69,7 @@ export async function Board() {
     if (s?.categoryId != null) {
       const cat = catById.get(s.categoryId)
       const rate = cat?.rates.find((rr) => rr.day === s.day)
-      if (cat && rate) pricing = { billing: cat.billing, minPeriodMin: cat.minPeriodMin, maxPeriodMin: cat.maxPeriodMin, includedGuests: cat.includedGuests, ...rate }
+      if (cat && rate) pricing = { billing: cat.billing, maxPeriodMin: cat.maxPeriodMin, includedGuests: cat.includedGuests, ...rate }
     }
     let loyalty = null
     if (s?.customerId && s.customer?.codename) {

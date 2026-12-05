@@ -7,8 +7,8 @@ import { listCategoriesForBoard } from '@/server/data/tariff'
 
 beforeEach(async () => {
   await db.rate.deleteMany(); await db.roomCategory.deleteMany()
-  const c = await db.roomCategory.create({ data: { code: 'C', description: 'Rust', billing: 'motel', minPeriodMin: 180, maxPeriodMin: 720, includedGuests: 2 } })
-  await db.rate.create({ data: { categoryId: c.id, day: 'normal', basePrice: 75, excessPrice30m: 15, overnightPrice: 160, extraGuestPrice: 25 } })
+  const c = await db.roomCategory.create({ data: { code: 'C', description: 'Rust', billing: 'motel', maxPeriodMin: 720, includedGuests: 2 } })
+  await db.rate.create({ data: { categoryId: c.id, day: 'normal', minPeriodMin: 180, basePrice: 75, excessPrice30m: 15, overnightPrice: 160, extraGuestPrice: 25 } })
   session.current = { id: 1, name: 'R', role: 'reception' }
 })
 

@@ -10,7 +10,7 @@ const at = (y: number, mo: number, d: number, h = 12) => new Date(y, mo - 1, d, 
 
 beforeEach(async () => {
   await db.employee.create({ data: { id: 1, name: 'Boss', username: 'boss', role: 'manager', passwordHash: 'x' } })
-  const cat = await db.roomCategory.create({ data: { code: 'C', description: 'R', billing: 'motel', minPeriodMin: 180, maxPeriodMin: 720, includedGuests: 2 } })
+  const cat = await db.roomCategory.create({ data: { code: 'C', description: 'R', billing: 'motel', maxPeriodMin: 720, includedGuests: 2 } })
   await db.room.create({ data: { number: '01', status: 'free', categoryId: cat.id } })
   await db.room.create({ data: { number: '99', status: 'free', categoryId: cat.id } })
   session.current = { id: 1, name: 'Boss', role: 'manager' }

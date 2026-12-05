@@ -34,7 +34,7 @@ async function Content({ searchParams }: { searchParams: Promise<{ auto?: string
       let val = Number(s.consumptionAmount)
       if (cat && rate) {
         val += computeStayAmount({
-          billing: cat.billing, chargeMode: s.chargeMode, minPeriodMin: cat.minPeriodMin, maxPeriodMin: cat.maxPeriodMin,
+          billing: cat.billing, chargeMode: s.chargeMode, minPeriodMin: rate.minPeriodMin, maxPeriodMin: cat.maxPeriodMin,
           includedGuests: cat.includedGuests, rate, checkIn: s.checkIn, checkOut: new Date(now), guests: s.guests,
         })
       }
