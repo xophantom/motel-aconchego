@@ -42,6 +42,16 @@ describe('cancelCheckOut', () => {
     expect(movs.reduce((a, m) => a + Number(m.amount), 0)).toBe(30)
   })
 
+  it('the reversal undoes the consumption share too, so the next checkout pays it again', async () => {
+    const stay = await checkIn({ roomNumber: '01', day: 'normal', guests: 2, prepaidAmount: 0 })
+    await db.stay.update({ where: { id: stay.id }, data: { checkIn: new Date(Date.now() - 30 * 60000), consumptionAmount: 10 } })
+    await checkOut('01')
+    await cancelCheckOut('01', 'saiu por engano')
+    await checkOut('01')
+    const movs = await db.cashMovement.findMany({ where: { stayId: stay.id }, orderBy: { id: 'asc' } })
+    expect(movs.map((m) => [Number(m.amount), Number(m.consumptionPart)])).toEqual([[85, 10], [-85, -10], [85, 10]])
+  })
+
   it('emits a stay.cancel_checkout audit event', async () => {
     const stay = await closedStay()
     await cancelCheckOut('01', 'engano')

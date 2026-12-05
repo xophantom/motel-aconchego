@@ -156,6 +156,17 @@ describe('prepaid after entry', () => {
     expect(movs.map((m) => Number(m.amount))).toEqual([20, 40, 15])
     expect(await db.eventLog.count({ where: { type: 'stay.prepaid' } })).toBe(1)
   })
+  it('pays the consumption launched and not yet paid first; the rest (and the entry prepaid) is stay', async () => {
+    const stay = await checkIn({ roomNumber: '01', day: 'normal', guests: 2, prepaidAmount: 50 })
+    await db.stay.update({ where: { id: stay.id }, data: { checkIn: minutesAgo(30), consumptionAmount: 10 } })
+    await addPrepaid('01', 10) // the guest settles the consumption mid-stay
+    await addPrepaid('01', 5) // nothing left to settle: goes to the stay
+    await db.stay.update({ where: { id: stay.id }, data: { consumptionAmount: 22 } }) // ordered more afterwards
+    const { balance } = await checkOut('01')
+    expect(balance).toBe(32) // 75 + 22 - 65
+    const movs = await db.cashMovement.findMany({ orderBy: { id: 'asc' } })
+    expect(movs.map((m) => [Number(m.amount), Number(m.consumptionPart)])).toEqual([[50, 0], [10, 10], [5, 0], [32, 12]])
+  })
   it('rejects a free room and non-positive amounts', async () => {
     await expect(addPrepaid('01', 10)).rejects.toThrow(/not occupied/)
     await checkIn({ roomNumber: '01', day: 'normal', guests: 2, prepaidAmount: 0 })

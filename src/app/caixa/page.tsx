@@ -57,19 +57,15 @@ async function Caixa({ searchParams }: { searchParams: Promise<{ turno?: string 
         </CardHeader>
         <CardContent className="grid gap-4">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <Metric label="Saldo atual" value={money(m.saldo)} />
+            <Metric label="Estadias" value={money(m.totalEstadias)} />
+            <Metric label="Consumos" value={money(m.totalConsumo)} />
             <Metric label="Nº aptos" value={String(m.nAptos)} />
             <Metric label="Ticket médio" value={money(m.ticketMedio)} />
-            <Metric label="Estadias" value={money(m.totalEstadias)} />
-            <Metric label="Consumo" value={money(m.totalConsumo)} />
             <Metric label="Retirado dinheiro" value={money(m.retiradoDinheiro)} />
             <Metric label="Retirado cartão" value={money(m.retiradoCartao)} />
-            <Metric label="Recebido no turno" value={money(m.recebidoNoTurno)} />
-            {m.pagoTurnoAnterior !== 0 && <Metric label="Pago em turno anterior" value={money(m.pagoTurnoAnterior)} />}
-            <Metric label="Saldo" value={money(m.saldo)} />
           </div>
-          {m.pagoTurnoAnterior !== 0 && (
-            <p className="text-sm text-muted-foreground">Parte das estadias deste turno foi paga antecipada em turno anterior ({money(m.pagoTurnoAnterior)}): esse dinheiro saiu no fechamento daquele turno e não entra no saldo deste.</p>
-          )}
+          <p className="text-sm text-muted-foreground">Estadias e Consumos são o que entrou neste turno: o antecipado conta no turno em que foi pago.</p>
           {m.openingDifference !== 0 && (
             <p className="text-sm text-destructive">⚠ Diferença de abertura: {money(m.openingDifference)} (vs. fundo esperado da manhã)</p>
           )}
@@ -120,7 +116,8 @@ function Metric({ label, value }: { label: string; value: string }) {
   )
 }
 
-// Apto-a-apto list of the shift (stays closed in it), with the totals underneath.
+// Apto-a-apto list of what the shift received (stays closed in it and prepaids
+// taken in it), with the totals underneath.
 function ShiftStaysCard({ shift, isCurrent }: { shift: SelectedShift; isCurrent: boolean }) {
   const { lines, metrics: m } = shift
   const sum = (f: (l: ShiftReportLine) => number) => lines.reduce((a, l) => a + f(l), 0)
@@ -140,7 +137,7 @@ function ShiftStaysCard({ shift, isCurrent }: { shift: SelectedShift; isCurrent:
       </CardHeader>
       <CardContent>
         {lines.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nenhuma saída registrada neste turno ainda.</p>
+          <p className="text-sm text-muted-foreground">Nenhuma saída ou antecipado registrado neste turno ainda.</p>
         ) : (
           <Table>
             <TableHeader>
@@ -154,7 +151,8 @@ function ShiftStaysCard({ shift, isCurrent }: { shift: SelectedShift; isCurrent:
                 <TableRow key={i}>
                   <TableCell className="tnum font-medium">
                     {l.walkin ? 'Avulso' : l.room}
-                    {l.paidEarlier !== 0 && <span className="block text-[11px] font-normal text-muted-foreground">pago antes {money(l.paidEarlier)}</span>}
+                    {l.paidEarlier !== 0 && <span className="block text-[11px] font-normal text-muted-foreground">antecipado em outro turno {money(l.paidEarlier)}</span>}
+                    {!l.checkOut && <span className="block text-[11px] font-normal text-muted-foreground">{l.stayAmount + l.consumptionAmount < 0 ? 'estorno' : 'antecipado'}</span>}
                   </TableCell>
                   <TableCell className="tnum text-muted-foreground">{l.walkin ? '—' : formatHm(l.checkIn)}</TableCell>
                   <TableCell className="tnum text-muted-foreground">{formatHm(l.checkOut)}</TableCell>
@@ -175,8 +173,6 @@ function ShiftStaysCard({ shift, isCurrent }: { shift: SelectedShift; isCurrent:
           </Table>
         )}
         <div className="mt-4 grid gap-1 border-t pt-3 text-sm">
-          {m.pagoTurnoAnterior !== 0 && <SummaryRow label="Pago antecipado em turno anterior" value={money(m.pagoTurnoAnterior)} />}
-          <SummaryRow label="Recebido neste turno" value={money(m.recebidoNoTurno)} />
           <SummaryRow label="Retirado em dinheiro" value={money(m.retiradoDinheiro)} />
           <SummaryRow label="Retirado em cartão" value={money(m.retiradoCartao)} />
           <SummaryRow label={shift.open ? 'Saldo atual' : 'Saldo no fechamento'} value={money(m.saldo)} strong />

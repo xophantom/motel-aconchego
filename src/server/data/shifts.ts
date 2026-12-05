@@ -153,36 +153,34 @@ export async function withdrawalReceipt(id: bigint): Promise<WithdrawalReceipt |
 }
 
 export type ShiftMetrics = {
-  nAptos: number; totalEstadias: number; totalConsumo: number;
+  nAptos: number;
+  // what the shift received from guests, split into stay and consumption
+  totalEstadias: number; totalConsumo: number;
   totalSangrias: number; totalSuprimentos: number; totalCorrecoes: number;
   retiradoDinheiro: number; retiradoCartao: number; total: number; openingDifference: number;
   ticketMedio: number; saldo: number;
-  // money from guests that entered this shift's cash (prepaids, checkouts, walk-ins)
-  recebidoNoTurno: number;
-  // of the stays closed here, what was paid earlier (prepaid in another shift):
-  // it counts in the totals but went with that shift's cash
-  pagoTurnoAnterior: number;
 }
 
 type ShiftLike = { id: bigint; openedAt: Date; closedAt: Date | null; openingBalance: unknown; expectedOpeningBalance?: unknown }
 
+const round2 = (n: number) => Math.round(n * 100) / 100
+
 export async function shiftMetrics(shift: ShiftLike): Promise<ShiftMetrics> {
-  // Stays are attributed to the shift they were closed in (stay.shiftId, set at
-  // checkout), consistent with how cash movements are attributed. This avoids the
-  // time-window overlap of unbounded open shifts.
-  const stayWhere = { status: 'closed' as const, shiftId: shift.id }
-  const [roomAgg, consumoAgg, movs, earlierAgg] = await Promise.all([
-    db.stay.aggregate({ where: { ...stayWhere, type: 'room' }, _count: { _all: true }, _sum: { stayAmount: true } }),
-    db.stay.aggregate({ where: stayWhere, _sum: { consumptionAmount: true } }),
-    db.cashMovement.findMany({ where: { shiftId: shift.id }, select: { type: true, amount: true, method: true } }),
-    db.cashMovement.aggregate({ where: paidElsewhere(shift.id), _sum: { amount: true } }),
+  // Estadias and Consumos go by the money the shift received: a prepaid counts
+  // in the shift it was paid in, not in the one the guest left in, so the two
+  // add up with the saldo. Nº aptos and ticket médio go by the stays closed
+  // here (stay.shiftId, set at checkout).
+  const [roomAgg, movs] = await Promise.all([
+    db.stay.aggregate({ where: { status: 'closed', shiftId: shift.id, type: 'room' }, _count: { _all: true }, _sum: { stayAmount: true } }),
+    db.cashMovement.findMany({ where: { shiftId: shift.id }, select: { type: true, amount: true, method: true, consumptionPart: true } }),
   ])
   const nAptos = roomAgg._count._all
-  const totalEstadias = Number(roomAgg._sum.stayAmount ?? 0)
-  const totalConsumo = Number(consumoAgg._sum.consumptionAmount ?? 0)
   const sum = (t: string) => movs.filter((m) => m.type === t).reduce((a, m) => a + Number(m.amount), 0)
   const sumMethod = (mth: string) => movs.filter((m) => m.type === 'withdrawal' && m.method === mth).reduce((a, m) => a + Math.abs(Number(m.amount)), 0)
-  const round2 = (n: number) => Math.round(n * 100) / 100
+  // consumption paid inside the stay payments (prepaids and checkouts)
+  const consumoDeEstadia = movs.filter((m) => m.type === 'stay').reduce((a, m) => a + Number(m.consumptionPart), 0)
+  const totalEstadias = sum('stay') - consumoDeEstadia
+  const totalConsumo = sum('consumption') + consumoDeEstadia
   const expected = Number(shift.expectedOpeningBalance ?? shift.openingBalance)
   const saldo = Number(shift.openingBalance) + movs.reduce((a, m) => a + Number(m.amount), 0)
   return {
@@ -196,10 +194,8 @@ export async function shiftMetrics(shift: ShiftLike): Promise<ShiftMetrics> {
     retiradoCartao: round2(sumMethod('card')),
     total: round2(totalEstadias + totalConsumo),
     openingDifference: round2(Number(shift.openingBalance) - expected),
-    ticketMedio: nAptos > 0 ? round2(totalEstadias / nAptos) : 0,
+    ticketMedio: nAptos > 0 ? round2(Number(roomAgg._sum.stayAmount ?? 0) / nAptos) : 0,
     saldo: round2(saldo),
-    recebidoNoTurno: round2(sum('stay') + sum('consumption')),
-    pagoTurnoAnterior: round2(Number(earlierAgg._sum.amount ?? 0)),
   }
 }
 
@@ -229,23 +225,56 @@ export async function listClosedShifts(limit = 30) {
   return Promise.all(shifts.map(async (s) => ({ shift: s, metrics: await shiftMetrics(s) })))
 }
 
-export type ShiftReportLine = { room: string; walkin?: boolean; checkIn: Date; checkOut: Date | null; stayAmount: number; consumptionAmount: number; paidEarlier: number }
+export type ShiftReportLine = {
+  room: string; walkin?: boolean; checkIn: Date
+  checkOut: Date | null // null: paid in this shift without leaving in it (prepaid)
+  stayAmount: number; consumptionAmount: number // what this shift received for each
+  paidEarlier: number // of a stay closed here, what entered another shift's cash
+}
 export type ShiftReport = {
   shift: { id: string; period: string; businessDate: Date; openedAt: Date; closedAt: Date | null; openingBalance: number }
   metrics: ShiftMetrics; closedByName: string | null; lines: ShiftReportLine[]
   cardWithdrawals: number[] // each card withdrawal (receipt), in entry order
 }
 
-// Stays (and walk-in sales) closed in the shift, in checkout order.
+// One line per stay (or walk-in sale) with what the shift received for it: the
+// stays closed here plus the ones that only paid here (prepaid, still in the
+// room or leaving in a later shift). In order of checkout / payment.
 async function linesOf(shiftId: bigint): Promise<ShiftReportLine[]> {
-  const stays = await db.stay.findMany({ where: { status: 'closed', shiftId }, orderBy: { checkOut: 'asc' } })
-  const earlier = await db.cashMovement.groupBy({ by: ['stayId'], where: paidElsewhere(shiftId, stays.map((s) => s.id)), _sum: { amount: true } })
+  const movs = await db.cashMovement.findMany({
+    where: { shiftId, type: { in: ['stay', 'consumption'] }, stayId: { not: null } },
+    select: { stayId: true, type: true, amount: true, consumptionPart: true, occurredAt: true },
+  })
+  const received = new Map<string, { stay: number; consumption: number; at: Date }>()
+  for (const m of movs) {
+    const r = received.get(String(m.stayId)) ?? { stay: 0, consumption: 0, at: m.occurredAt }
+    const consumption = m.type === 'consumption' ? Number(m.amount) : Number(m.consumptionPart)
+    r.stay += Number(m.amount) - consumption
+    r.consumption += consumption
+    if (m.occurredAt > r.at) r.at = m.occurredAt
+    received.set(String(m.stayId), r)
+  }
+  const stays = await db.stay.findMany({ where: { OR: [{ status: 'closed', shiftId }, { id: { in: movs.map((m) => m.stayId!) } }] } })
+  const closedHere = (s: (typeof stays)[number]) => s.status === 'closed' && s.shiftId === shiftId
+  const earlier = await db.cashMovement.groupBy({ by: ['stayId'], where: paidElsewhere(shiftId, stays.filter(closedHere).map((s) => s.id)), _sum: { amount: true } })
   const earlierBy = new Map(earlier.map((e) => [String(e.stayId), Number(e._sum.amount ?? 0)]))
-  return stays.map((s) => ({
-    room: s.roomNumber ?? '—', walkin: s.type === 'walkin', checkIn: s.checkIn, checkOut: s.checkOut,
-    stayAmount: Number(s.stayAmount ?? 0), consumptionAmount: Number(s.consumptionAmount),
-    paidEarlier: earlierBy.get(String(s.id)) ?? 0,
-  }))
+  return stays
+    .map((s) => {
+      const r = received.get(String(s.id))
+      const here = closedHere(s)
+      return {
+        at: (here ? s.checkOut : r?.at) ?? s.checkIn,
+        line: {
+          room: s.roomNumber ?? '—', walkin: s.type === 'walkin', checkIn: s.checkIn, checkOut: here ? s.checkOut : null,
+          stayAmount: round2(r?.stay ?? 0), consumptionAmount: round2(r?.consumption ?? 0),
+          paidEarlier: earlierBy.get(String(s.id)) ?? 0,
+        },
+      }
+    })
+    // a prepaid canceled in the same shift nets to nothing: no line
+    .filter(({ line }) => line.checkOut || line.stayAmount !== 0 || line.consumptionAmount !== 0)
+    .sort((a, b) => a.at.getTime() - b.at.getTime())
+    .map(({ line }) => line)
 }
 
 export async function shiftLines(shiftId: bigint): Promise<ShiftReportLine[]> {

@@ -93,16 +93,28 @@ async function requireOpenStay(roomNumber: string) {
   return room.currentStay
 }
 
+const round2 = (n: number) => Math.round(n * 100) / 100
+
+// How much of the stay's consumption its payments so far have covered.
+async function consumptionPaid(tx: Pick<typeof db, 'cashMovement'>, stayId: bigint): Promise<number> {
+  const agg = await tx.cashMovement.aggregate({ where: { stayId, type: 'stay' }, _sum: { consumptionPart: true } })
+  return Number(agg._sum.consumptionPart ?? 0)
+}
+
 // Prepaid received after the entry: adds to the stay's prepaid (deducted at
 // checkout) and enters the current shift's cash now, like a check-in prepaid.
+// It pays the consumption launched and not yet paid first (the guest settling
+// what they ordered mid-stay), and the rest goes to the stay.
 export async function addPrepaid(roomNumber: string, amount: number) {
   const me = await requireOps()
   if (!(amount > 0)) throw new Error('invalid amount')
   const stay = await requireOpenStay(roomNumber)
   const openShiftId = (await getOrOpenCurrentShift().catch(() => null))?.id ?? null
   const updated = await db.$transaction(async (tx) => {
+    const unpaidConsumption = Number(stay.consumptionAmount) - (await consumptionPaid(tx, stay.id))
+    const consumptionPart = round2(Math.min(amount, Math.max(0, unpaidConsumption)))
     await tx.cashMovement.create({
-      data: { type: 'stay', stayId: stay.id, amount, employeeId: me.id, shiftId: openShiftId, occurredAt: new Date(), description: `Antecipado quarto ${roomNumber}` },
+      data: { type: 'stay', stayId: stay.id, amount, consumptionPart, employeeId: me.id, shiftId: openShiftId, occurredAt: new Date(), description: `Antecipado quarto ${roomNumber}` },
     })
     return tx.stay.update({ where: { id: stay.id }, data: { prepaidAmount: { increment: amount } } })
   })
@@ -167,8 +179,10 @@ export async function checkOut(roomNumber: string, checkOutTime?: string) {
   const openShiftId = (await getOrOpenCurrentShift().catch(() => null))?.id ?? null
   await db.$transaction(async (tx) => {
     await tx.stay.update({ where: { id: stay.id }, data: { checkOut: checkOutAt, stayAmount, status: 'closed', paymentEmployeeId: me.id, shiftId: openShiftId } })
+    // what is left of the consumption is paid here; the rest of the balance is stay
+    const consumptionPart = round2(Number(stay.consumptionAmount) - (await consumptionPaid(tx, stay.id)))
     await tx.cashMovement.create({
-      data: { type: 'stay', stayId: stay.id, amount: balance, employeeId: me.id, shiftId: openShiftId, occurredAt: now, description: `Saída quarto ${roomNumber}` },
+      data: { type: 'stay', stayId: stay.id, amount: balance, consumptionPart, employeeId: me.id, shiftId: openShiftId, occurredAt: now, description: `Saída quarto ${roomNumber}` },
     })
     await tx.room.update({ where: { number: roomNumber }, data: { status: 'cleaning', currentStayId: null } })
   })
@@ -193,7 +207,7 @@ export async function cancelCheckIn(roomNumber: string, reason: string): Promise
   await db.$transaction(async (tx) => {
     for (const m of movs) {
       await tx.cashMovement.create({
-        data: { type: 'stay', stayId: stay.id, amount: -Number(m.amount), employeeId: me.id, shiftId, occurredAt: new Date(), description: `estorno · cancelamento · ${reason}` },
+        data: { type: 'stay', stayId: stay.id, amount: -Number(m.amount), consumptionPart: -Number(m.consumptionPart), employeeId: me.id, shiftId, occurredAt: new Date(), description: `estorno · cancelamento · ${reason}` },
       })
     }
     await tx.stay.update({ where: { id: stay.id }, data: { status: 'canceled', canceledAt: new Date(), canceledReason: reason, canceledById: me.id } })
@@ -215,7 +229,7 @@ export async function cancelCheckOut(roomNumber: string, reason: string): Promis
   await db.$transaction(async (tx) => {
     for (const m of movs) {
       await tx.cashMovement.create({
-        data: { type: 'stay', stayId: stay.id, amount: -Number(m.amount), employeeId: me.id, shiftId, occurredAt: new Date(), description: `estorno · cancelamento · ${reason}` },
+        data: { type: 'stay', stayId: stay.id, amount: -Number(m.amount), consumptionPart: -Number(m.consumptionPart), employeeId: me.id, shiftId, occurredAt: new Date(), description: `estorno · cancelamento · ${reason}` },
       })
     }
     await tx.stay.update({ where: { id: stay.id }, data: { status: 'open', checkOut: null, stayAmount: null, paymentEmployeeId: null } })

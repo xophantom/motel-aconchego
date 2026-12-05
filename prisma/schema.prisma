@@ -296,6 +296,8 @@ model CashMovement {
   method      CashMethod?      @map("method")
   stayId      BigInt?          @map("stay_id")
   amount      Decimal          @db.Decimal(10, 2)
+  // Of a `stay` payment, the share that pays consumption (the rest pays the stay).
+  consumptionPart Decimal      @default(0) @map("consumption_part") @db.Decimal(10, 2)
   employeeId  Int?             @map("employee_id")
   shiftId     BigInt?          @map("shift_id")
   occurredAt  DateTime         @map("occurred_at") @db.Timestamptz
