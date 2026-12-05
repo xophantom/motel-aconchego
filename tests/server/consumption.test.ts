@@ -98,9 +98,10 @@ describe('shiftMetrics excludes walk-ins from nAptos but includes their consumo'
     const s = await getOrOpenCurrentShift()
     const within = new Date(s.openedAt.getTime() + 60_000)
     // a room stay closed in THIS shift with consumption
-    await db.stay.create({ data: { type: 'room', roomNumber: '01', checkIn: s.openedAt, checkOut: within, status: 'closed', day: 'normal', guests: 2, stayAmount: 75, consumptionAmount: 10, shiftId: s.id } })
+    const room = await db.stay.create({ data: { type: 'room', roomNumber: '01', checkIn: s.openedAt, checkOut: within, status: 'closed', day: 'normal', guests: 2, stayAmount: 75, consumptionAmount: 10, shiftId: s.id } })
+    await db.cashMovement.create({ data: { type: 'stay', stayId: room.id, amount: 85, consumptionPart: 10, employeeId: 1, shiftId: s.id, occurredAt: within } })
     // a walk-in closed in THIS shift
-    await db.stay.create({ data: { type: 'walkin', roomNumber: '99', checkIn: within, checkOut: within, status: 'closed', stayAmount: 0, consumptionAmount: 20, shiftId: s.id } })
+    await walkinSale({ items: [{ productCode: 'CLA', qty: 2 }] })
     const { metrics } = await currentShiftSummary()
     expect(metrics!.nAptos).toBe(1)               // only the room stay
     expect(metrics!.totalEstadias).toBe(75)

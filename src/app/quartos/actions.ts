@@ -42,7 +42,7 @@ export async function checkInAction(_prev: ActionState, fd: FormData): Promise<A
   })
   if (!parsed.success) return { ok: false, error: 'Dados inválidos.' }
   try { await stays.checkIn(parsed.data) } catch (e) { return { ok: false, error: mapErr(e) } }
-  revalidatePath('/quartos')
+  revalidatePath('/quartos'); revalidatePath('/caixa')
   return { ok: true }
 }
 
@@ -92,7 +92,7 @@ export async function checkOutAction(roomNumber: string, _prev: ActionState, fd:
   const parsed = checkOutSchema.safeParse({ checkOutTime: fd.get('checkOutTime') || undefined })
   if (!parsed.success) return { ok: false, error: 'Horário de saída inválido (HH:MM).' }
   try { await stays.checkOut(roomNumber, parsed.data.checkOutTime) } catch (e) { return { ok: false, error: mapErr(e) } }
-  revalidatePath('/quartos')
+  revalidatePath('/quartos'); revalidatePath('/caixa')
   return { ok: true }
 }
 
@@ -102,7 +102,7 @@ export async function cancelCheckInAction(roomNumber: string, _prev: ActionState
   const parsed = cancelSchema.safeParse({ reason: fd.get('reason') })
   if (!parsed.success) return { ok: false, error: 'Informe o motivo.' }
   try { await stays.cancelCheckIn(roomNumber, parsed.data.reason) } catch (e) { return { ok: false, error: mapErr(e) } }
-  revalidatePath('/quartos')
+  revalidatePath('/quartos'); revalidatePath('/caixa')
   return { ok: true }
 }
 
@@ -110,7 +110,7 @@ export async function cancelCheckOutAction(roomNumber: string, _prev: ActionStat
   const parsed = cancelSchema.safeParse({ reason: fd.get('reason') })
   if (!parsed.success) return { ok: false, error: 'Informe o motivo.' }
   try { await stays.cancelCheckOut(roomNumber, parsed.data.reason) } catch (e) { return { ok: false, error: mapErr(e) } }
-  revalidatePath('/quartos')
+  revalidatePath('/quartos'); revalidatePath('/caixa')
   return { ok: true }
 }
 
@@ -148,6 +148,6 @@ export async function walkinSaleAction(_prev: ActionState, fd: FormData): Promis
   if (!valid.success) return { ok: false, error: 'Itens inválidos.' }
   let sale
   try { sale = await walkinSale({ items: valid.data }) } catch (e) { return { ok: false, error: mapErr(e) } }
-  revalidatePath('/quartos')
+  revalidatePath('/quartos'); revalidatePath('/caixa')
   return { ok: true, stayId: String(sale.stay.id) }
 }
